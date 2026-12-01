@@ -8,7 +8,7 @@ namespace TubeSharp.Videos;
 public sealed class VideosEngine(HttpClient httpClient, string apiKey)
 {
     private readonly string _nextUrl =
-        $"https://youtubei.googleapis.com/youtubei/v1/next?key={apiKey}&prettyPrint=false" +
+        $"https://youtubei.googleapis.com/youtubei/v1/next?key={apiKey}&prettyPrint=true" +
         "&fields=" +
         "contents.twoColumnWatchNextResults.results.results.contents(" +
             "videoPrimaryInfoRenderer(title,viewCount,superTitleLink)," +
@@ -26,8 +26,9 @@ public sealed class VideosEngine(HttpClient httpClient, string apiKey)
         ")";
 
     private readonly string _playerUrl =
-        $"https://youtubei.googleapis.com/youtubei/v1/player?key={apiKey}&prettyPrint=false" +
-        "&fields=videoDetails.lengthSeconds,microformat.playerMicroformatRenderer(publishDate,uploadDate)";
+        $"https://youtubei.googleapis.com/youtubei/v1/player?key={apiKey}&prettyPrint=true" +
+        "&fields=videoDetails.lengthSeconds,videoDetails.thumbnail," +
+        "microformat.playerMicroformatRenderer(publishDate,uploadDate)";
 
     /// <inheritdoc/>
     public async Task<YoutubeVideo?> GetYoutubeVideoAsync(string id, CancellationToken cancellationToken = default)
@@ -51,25 +52,11 @@ public sealed class VideosEngine(HttpClient httpClient, string apiKey)
         using var nextDoc = await JsonDocument.ParseAsync(nextStream, cancellationToken: cancellationToken);
         using var playerDoc = await JsonDocument.ParseAsync(playerStream, cancellationToken: cancellationToken);
 
-        TimeSpan duration = TimeSpan.Zero;
-        string uploadDate = "";
+#if DEBUG
+        var json = await playerResponse.Content.ReadAsStringAsync(cancellationToken);
+        File.WriteAllText("response.json", json);
+#endif
 
-        if (playerDoc.RootElement.TryGetProperty("videoDetails", out var videoDetails) &&
-            videoDetails.TryGetProperty("lengthSeconds", out var lenProp) &&
-            long.TryParse(lenProp.GetString(), out long seconds))
-        {
-            duration = TimeSpan.FromSeconds(seconds);
-        }
-
-        if (playerDoc.RootElement.TryGetProperty("microformat", out var microformat) &&
-            microformat.TryGetProperty("playerMicroformatRenderer", out var microRenderer))
-        {
-            uploadDate =
-                microRenderer.TryGetProperty("publishDate", out var pubProp)
-                    ? pubProp.GetString() ?? ""
-                    : microRenderer.TryGetProperty("uploadDate", out var upProp) ? upProp.GetString() ?? "" : "";
-        }
-
-        return VideoResponseParser.ParseMetadata(id, nextDoc.RootElement, duration, uploadDate);
+        return VideoResponseParser.ParseMetadata(id, nextDoc.RootElement, playerDoc.RootElement);
     }
 }

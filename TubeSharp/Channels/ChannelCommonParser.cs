@@ -29,6 +29,39 @@ internal static class ChannelCommonParser
 
         var metadataValues = GetMetadataValues(lockup);
 
+        string views = metadataValues.ElementAtOrDefault(0) ?? "";
+        string uploadDate = metadataValues.ElementAtOrDefault(1) ?? "";
+
+        string? thumbnail = GetThumbnailUrl(lockup);
+
+        video = new(id, title, duration, uploadDate, views, null, null, null, channel, null, thumbnail);
+
+        return true;
+    }
+
+    public static bool TryParseChannelHomeVideo(JsonElement lockup, YoutubeChannel channel, out YoutubeVideo video)
+    {
+        video = null!;
+
+        if (!TryGetString(lockup, "contentId", out var id))
+            return false;
+
+        string title = "";
+
+        if (lockup.TryGetProperty("metadata", out var metadata) &&
+            metadata.TryGetProperty("lockupMetadataViewModel", out var lockupMetadata) &&
+            lockupMetadata.TryGetProperty("title", out var titleElement) &&
+            TryGetString(titleElement, "content", out var parsedTitle))
+        {
+            title = parsedTitle;
+        }
+
+        string durationText = GetDurationText(lockup);
+
+        _ = TryParseDuration(durationText, out TimeSpan duration);
+
+        var metadataValues = GetMetadataValues(lockup);
+
         string views = metadataValues.ElementAtOrDefault(1) ?? "";
         string uploadDate = metadataValues.ElementAtOrDefault(2) ?? "";
 

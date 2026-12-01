@@ -57,7 +57,7 @@ internal static class ChannelHomeParser
                             if (!shelfItem.TryGetProperty("lockupViewModel", out var lockup))
                                 continue;
 
-                            if (ChannelCommonParser.TryParseVideo(lockup, channel, out var video))
+                            if (ChannelCommonParser.TryParseChannelHomeVideo(lockup, channel, out var video))
                                 videos.Add(video);
                         }
                     }

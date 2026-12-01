@@ -5,9 +5,9 @@ namespace TubeSharp.Videos;
 
 internal static class VideoResponseParser
 {
-    public static YoutubeVideo ParseMetadata(string videoId, JsonElement root, TimeSpan duration, string uploadDate)
+    public static YoutubeVideo ParseMetadata(string videoId, JsonElement rootNext, JsonElement rootPlayer)
     {
-        var contents = root
+        var contents = rootNext
             .GetProperty("contents")
             .GetProperty("twoColumnWatchNextResults")
             .GetProperty("results")
@@ -30,17 +30,17 @@ internal static class VideoResponseParser
             .GetProperty("content")
             .GetString() ?? "";
 
-        string views = "0 views";
+        string? views = "0 views";
 
         if (primary.TryGetProperty("viewCount", out var viewCount) &&
             viewCount.TryGetProperty("videoViewCountRenderer", out var viewRenderer) &&
-            viewRenderer.TryGetProperty("shortViewCount", out var count) &&
+            viewRenderer.TryGetProperty("extraShortViewCount", out var count) &&
             count.TryGetProperty("simpleText", out var viewText))
         {
             views = viewText.GetString() ?? "0 views";
         }
 
-        string likes = ParseLikes(root);
+        string likes = ParseLikes(rootNext);
 
         // Extract hashtags
         List<string> hashtags = [];
@@ -63,7 +63,7 @@ internal static class VideoResponseParser
         // Extract comment count
         string comments = "0";
 
-        if (root.TryGetProperty("engagementPanels", out var panels))
+        if (rootNext.TryGetProperty("engagementPanels", out var panels))
         {
             foreach (var panel in panels.EnumerateArray())
             {
@@ -84,6 +84,8 @@ internal static class VideoResponseParser
                 }
             }
         }
+
+        var (Duration, UploadDate, Thumbnail) = ParsePlayerMetadata(rootPlayer);
 
         // Extract channel details
         var avatars = owner
@@ -117,7 +119,44 @@ internal static class VideoResponseParser
             AvatarUrl: avatarUrl
         );
 
-        return new YoutubeVideo(videoId, title, duration, uploadDate, views, likes, comments, hashtags, channel, description, null);
+        return new YoutubeVideo(videoId, title, Duration, UploadDate, views, likes, comments, hashtags, channel, description, Thumbnail);
+    }
+
+    private static (TimeSpan Duration, string UploadDate, string? Thumbnail) ParsePlayerMetadata(JsonElement rootPlayer)
+    {
+        TimeSpan duration = TimeSpan.Zero;
+        string uploadDate = "";
+        string thumbnailUrl = "";
+
+        if (rootPlayer.TryGetProperty("videoDetails", out var videoDetails) &&
+            videoDetails.TryGetProperty("lengthSeconds", out var lenProp) &&
+            long.TryParse(lenProp.GetString(), out long seconds))
+        {
+            duration = TimeSpan.FromSeconds(seconds);
+
+            if (videoDetails.TryGetProperty("thumbnail", out var thumbnail) 
+                && thumbnail.TryGetProperty("thumbnails", out var thumbnails))
+            {
+                thumbnailUrl = thumbnails
+                    .EnumerateArray()
+                    .MaxBy(x =>
+                        x.GetProperty("width").GetInt32() *
+                        x.GetProperty("height").GetInt32())
+                    .GetProperty("url")
+                    .GetString() ?? "";
+            }
+        }
+
+        if (rootPlayer.TryGetProperty("microformat", out var microformat) &&
+            microformat.TryGetProperty("playerMicroformatRenderer", out var microRenderer))
+        {
+            uploadDate =
+                microRenderer.TryGetProperty("publishDate", out var pubProp)
+                    ? pubProp.GetString() ?? ""
+                    : microRenderer.TryGetProperty("uploadDate", out var upProp) ? upProp.GetString() ?? "" : "";
+        }
+
+        return (duration, uploadDate, thumbnailUrl);
     }
 
     private static string ParseLikes(JsonElement root)
