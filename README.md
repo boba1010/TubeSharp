@@ -34,8 +34,8 @@ Instead of retrieving entire API responses, TubeSharp requests only the response
 | Endpoint | Original Payload | Optimized Payload | Reduction |
 |---|---:|---:|---:|
 | Video metadata (`/next`) | ~1.2 MB | **2.77 KB** | **~99.77%** |
-| Search (`/search`) | ~2.61 MB | **47 KB** | **~98.2%** |
-| Channel Home (`/browse`) | ~2 MB | **28 KB** | **~98.3%** |
+| Search (`/search`) | ~2.61 MB | **~55 KB** | **~98.2%** |
+| Channel Home (`/browse`) | ~2 MB | **~28 KB** | **~98.3%** |
 | Channel Videos (`/browse`) | ~2MB | ~48KB | **97.6%** |
 | Playlist metadata (/browse) | ~5 MB | ~2KB | ~99.96% |
 | Playlist videos (/browse) | ~5 MB | ~180 KB | ~96.4% |

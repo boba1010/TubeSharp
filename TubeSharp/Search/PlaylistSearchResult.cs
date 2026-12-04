@@ -11,5 +11,5 @@ public sealed record PlaylistSearchResult(
     string ThumbnailUrl) : ISearchResult
 {
     /// <inheritdoc/>
-    public string Url => $"https://youtube.com{Id}";
+    public string Url => $"https://www.youtube.com/playlist?list={Id}";
 }

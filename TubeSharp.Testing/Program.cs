@@ -21,16 +21,16 @@ public partial class Program
 
         //Console.WriteLine(json);
 
-        //var page = await youtube.Search.SearchAsync("dotnet");
+        var page = await youtube.Search.SearchAsync("dotnet");
 
-        //var json = JsonSerializer.Serialize(page, TubeSharpJsonContext.Default.SearchPage);
-
-        //Console.WriteLine(json);
-
-        var video = await youtube.Videos.GetYoutubeVideoAsync("dQw4w9WgXcQ");
-
-        var json = JsonSerializer.Serialize(video, TubeSharpJsonContext.Default.YoutubeVideo);
+        var json = JsonSerializer.Serialize(page, TubeSharpJsonContext.Default.SearchPage);
 
         Console.WriteLine(json);
+
+        //var video = await youtube.Videos.GetYoutubeVideoAsync("dQw4w9WgXcQ");
+
+        //var json = JsonSerializer.Serialize(video, TubeSharpJsonContext.Default.YoutubeVideo);
+
+        //Console.WriteLine(json);
     }
 }

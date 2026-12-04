@@ -7,6 +7,7 @@ namespace TubeSharp.Search;
 /// <inheritdoc/>
 public sealed class SearchEngine(HttpClient httpClient, string apiKey)
 {
+
     private const string SearchFields =
         "contents.twoColumnSearchResultsRenderer.primaryContents.sectionListRenderer.contents(" +
             "itemSectionRenderer(contents(" +
@@ -30,9 +31,23 @@ public sealed class SearchEngine(HttpClient httpClient, string apiKey)
                 "lockupViewModel(" +
                     "contentId," +
                     "contentType," +
-                    "metadata.lockupMetadataViewModel.title.content," +
-                    "contentImage.collectionThumbnailViewModel.primaryThumbnail.thumbnailViewModel.image.sources.url," +
-                    "contentImage.collectionThumbnailViewModel.primaryThumbnail.thumbnailViewModel.overlays.thumbnailOverlayBadgeViewModel.thumbnailBadges.thumbnailBadgeViewModel.text" +
+                    "metadata.lockupMetadataViewModel(" +
+                        "title.content," +
+                        "metadata.contentMetadataViewModel.metadataRows(" +
+                            "lockupContentMetadataRowExtension.contentType," +
+                            "metadataParts.text(" +
+                                "content," +
+                                "commandRuns.onTap.innertubeCommand.browseEndpoint(" +
+                                    "browseId," +
+                                    "canonicalBaseUrl" +
+                                ")" +
+                            ")" +
+                        ")" +
+                    ")," +
+                    "contentImage.collectionThumbnailViewModel.primaryThumbnail.thumbnailViewModel(" +
+                        "image.sources.url," +
+                        "overlays.thumbnailOverlayBadgeViewModel.thumbnailBadges.thumbnailBadgeViewModel.text" +
+                    ")" +
                 ")" +
             "))," +
             "continuationItemRenderer.continuationEndpoint.continuationCommand.token" +
@@ -59,9 +74,23 @@ public sealed class SearchEngine(HttpClient httpClient, string apiKey)
                 "lockupViewModel(" +
                     "contentId," +
                     "contentType," +
-                    "metadata.lockupMetadataViewModel.title.content," +
-                    "contentImage.collectionThumbnailViewModel.primaryThumbnail.thumbnailViewModel.image.sources.url," +
-                    "contentImage.collectionThumbnailViewModel.primaryThumbnail.thumbnailViewModel.overlays.thumbnailOverlayBadgeViewModel.thumbnailBadges.thumbnailBadgeViewModel.text" +
+                    "metadata.lockupMetadataViewModel(" +
+                        "title.content," +
+                        "metadata.contentMetadataViewModel.metadataRows(" +
+                            "lockupContentMetadataRowExtension.contentType," +
+                            "metadataParts.text(" +
+                                "content," +
+                                "commandRuns.onTap.innertubeCommand.browseEndpoint(" +
+                                    "browseId," +
+                                    "canonicalBaseUrl" +
+                                ")" +
+                            ")" +
+                        ")" +
+                    ")," +
+                    "contentImage.collectionThumbnailViewModel.primaryThumbnail.thumbnailViewModel(" +
+                        "image.sources.url," +
+                        "overlays.thumbnailOverlayBadgeViewModel.thumbnailBadges.thumbnailBadgeViewModel.text" +
+                    ")" +
                 ")" +
             "))," +
             "continuationItemRenderer.continuationEndpoint.continuationCommand.token" +
@@ -71,8 +100,23 @@ public sealed class SearchEngine(HttpClient httpClient, string apiKey)
         $"https://youtubei.googleapis.com/youtubei/v1/search?key={apiKey}&fields={SearchFields}";
 
     /// <inheritdoc/>
-    public Task<SearchPage> SearchAsync(string query, string? filter = null, CancellationToken cancellationToken = default)
-        => ExecuteSearchAsync(new YoutubeSearchRequest(query, filter), cancellationToken);
+    public Task<SearchPage> SearchAsync(string query, Filter? filter = null, CancellationToken cancellationToken = default)
+    {
+        var filterParam = "";
+
+        if (filter is not null)
+        {
+            filterParam = filter switch
+            {
+                Filter.Videos => SearchFilters.Videos,
+                Filter.Channels => SearchFilters.Channels,
+                Filter.Playlists => SearchFilters.Playlists,
+                _ => null
+            };
+        }
+
+        return ExecuteSearchAsync(new YoutubeSearchRequest(query, filterParam), cancellationToken);
+    }
 
     /// <inheritdoc/>
     public Task<SearchPage> GetNextPageAsync(string continuationToken, CancellationToken cancellationToken = default)
@@ -101,6 +145,7 @@ public sealed class SearchEngine(HttpClient httpClient, string apiKey)
 
     private async Task<SearchPage> ExecuteSearchAsync(YoutubeSearchRequest request, CancellationToken cancellationToken)
     {
+        //using var response = await httpClient.PostAsJsonAsync(_url, request, InnerTubeJsonContext.Default.YoutubeSearchRequest, cancellationToken);
         using var response = await httpClient.PostAsJsonAsync(_url, request, InnerTubeJsonContext.Default.YoutubeSearchRequest, cancellationToken);
 
         if (!response.IsSuccessStatusCode)

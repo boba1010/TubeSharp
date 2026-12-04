@@ -217,49 +217,161 @@ internal static class SearchResponseParser
 
         if (!item.TryGetProperty("lockupViewModel", out var lockup) ||
             GetString(lockup, "contentType") != "LOCKUP_CONTENT_TYPE_PLAYLIST")
+        {
             return false;
+        }
 
         string id = GetString(lockup, "contentId");
 
-        if (string.IsNullOrEmpty(id))
+        if (string.IsNullOrWhiteSpace(id))
             return false;
 
+        // Title
         string title = "";
 
+        JsonElement metadataViewModel = default;
+
         if (lockup.TryGetProperty("metadata", out var metadata) &&
-            metadata.TryGetProperty("lockupMetadataViewModel", out var meta) &&
-            meta.TryGetProperty("title", out var titleElement))
+            metadata.TryGetProperty("lockupMetadataViewModel", out metadataViewModel))
         {
-            title = GetString(titleElement, "content");
+            title = GetString(metadataViewModel.GetProperty("title"), "content");
         }
 
-        int count = 0;
+        if (string.IsNullOrWhiteSpace(title))
+            return false;
 
-        if (lockup.TryGetProperty("contentImage", out var img) &&
-            img.TryGetProperty("collectionThumbnailViewModel", out var colThumb) &&
-            colThumb.TryGetProperty("primaryThumbnail", out var primary) &&
-            primary.TryGetProperty("thumbnailViewModel", out var thumbnail) &&
-            thumbnail.TryGetProperty("overlays", out var overlays) &&
+        // Channel
+        YoutubeChannel? channel = null;
+
+
+        if (metadataViewModel.TryGetProperty("metadata", out var channelMetadata) &&
+            channelMetadata.TryGetProperty("contentMetadataViewModel", out var contentMetadata) &&
+            contentMetadata.TryGetProperty("metadataRows", out var rows) &&
+            rows.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var row in rows.EnumerateArray())
+            {
+                if (!row.TryGetProperty("lockupContentMetadataRowExtension", out var extension) ||
+                    GetString(extension, "contentType") != "METADATA_ROW_CONTENT_TYPE_BYLINE")
+                {
+                    continue;
+                }
+
+                if (!row.TryGetProperty("metadataParts", out var parts) ||
+                    parts.ValueKind != JsonValueKind.Array)
+                {
+                    continue;
+                }
+
+                foreach (var part in parts.EnumerateArray())
+                {
+                    if (!part.TryGetProperty("text", out var text))
+                        continue;
+
+                    string channelName = GetString(text, "content").Trim();
+
+                    if (!text.TryGetProperty("commandRuns", out var commandRuns) ||
+                        commandRuns.ValueKind != JsonValueKind.Array)
+                    {
+                        continue;
+                    }
+
+                    foreach (var run in commandRuns.EnumerateArray())
+                    {
+                        if (!run.TryGetProperty("onTap", out var onTap) ||
+                            !onTap.TryGetProperty("innertubeCommand", out var command) ||
+                            !command.TryGetProperty("browseEndpoint", out var endpoint))
+                        {
+                            continue;
+                        }
+
+                        string channelId = GetString(endpoint, "browseId");
+                        string canonicalBaseUrl = GetString(endpoint, "canonicalBaseUrl");
+
+                        if (string.IsNullOrWhiteSpace(channelId) ||
+                            !canonicalBaseUrl.StartsWith("/@", StringComparison.Ordinal))
+                        {
+                            continue;
+                        }
+
+                        string handle = canonicalBaseUrl[1..];
+
+                        channel = new YoutubeChannel(channelId, channelName, handle, null, "");
+
+                        break;
+                    }
+
+                    if (channel is not null)
+                        break;
+                }
+
+                break;
+            }
+        }
+
+        // Thumbnail
+        string thumbnailUrl = "";
+
+        JsonElement thumbnailViewModel = default;
+
+        if (lockup.TryGetProperty("contentImage", out var contentImage) &&
+            contentImage.TryGetProperty("collectionThumbnailViewModel", out var collectionThumbnail) &&
+            collectionThumbnail.TryGetProperty("primaryThumbnail", out var primaryThumbnail) &&
+            primaryThumbnail.TryGetProperty("thumbnailViewModel", out thumbnailViewModel) &&
+            thumbnailViewModel.TryGetProperty("image", out var image) &&
+            image.TryGetProperty("sources", out var sources) &&
+            sources.ValueKind == JsonValueKind.Array)
+        {
+            foreach (var source in sources.EnumerateArray())
+            {
+                string url = GetString(source, "url");
+
+                if (!string.IsNullOrWhiteSpace(url))
+                {
+                    thumbnailUrl = url;
+                    break;
+                }
+            }
+        }
+
+        // Video count
+        int videoCount = 0;
+
+        if (thumbnailViewModel.ValueKind == JsonValueKind.Object &&
+            thumbnailViewModel.TryGetProperty("overlays", out var overlays) &&
             overlays.ValueKind == JsonValueKind.Array)
         {
             foreach (var overlay in overlays.EnumerateArray())
             {
-                if (!overlay.TryGetProperty("thumbnailOverlayBadgeViewModel", out var badge) ||
-                    !badge.TryGetProperty("thumbnailBadgeViewModel", out var badgeView) ||
-                    !badgeView.TryGetProperty("text", out var badgeText))
+                if (!overlay.TryGetProperty("thumbnailOverlayBadgeViewModel", out var badgeViewModel) ||
+                    !badgeViewModel.TryGetProperty("thumbnailBadges", out var badges) ||
+                    badges.ValueKind != JsonValueKind.Array)
+                {
                     continue;
+                }
 
-                string text = GetString(badgeText);
-                string digits = new([.. text.Where(char.IsDigit)]);
+                foreach (var badge in badges.EnumerateArray())
+                {
+                    if (!badge.TryGetProperty("thumbnailBadgeViewModel", out var badgeData))
+                        continue;
 
-                _ = int.TryParse(digits, out count);
+                    string badgeText = GetString(badgeData, "text");
 
-                if (count > 0)
+                    if (!badgeText.Contains("video", StringComparison.OrdinalIgnoreCase))
+                        continue;
+
+                    string digits = new(badgeText.Where(char.IsAsciiDigit).ToArray());
+
+                    if (int.TryParse(digits, NumberStyles.None, CultureInfo.InvariantCulture, out videoCount))
+                        break;
+                }
+
+                if (videoCount > 0)
                     break;
             }
         }
 
-        result = new PlaylistSearchResult(id, title, null, count, "");
+        result = new PlaylistSearchResult(id, title, channel, videoCount, thumbnailUrl);
 
         return true;
     }
@@ -313,13 +425,9 @@ internal static class SearchResponseParser
         JsonElement thumbnails;
 
         if (thumbnail.ValueKind == JsonValueKind.Array)
-        {
             thumbnails = thumbnail;
-        }
         else if (!thumbnail.TryGetProperty("thumbnails", out thumbnails))
-        {
             return "";
-        }
 
         if (thumbnails.ValueKind != JsonValueKind.Array)
             return "";
