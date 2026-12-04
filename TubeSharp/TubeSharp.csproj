@@ -1,12 +1,12 @@
 ﻿<Project Sdk="Microsoft.NET.Sdk">
 	<PropertyGroup>
-		<TargetFramework>net11.0</TargetFramework>
+		<TargetFrameworks>net8.0;net9.0;net10.0;net11.0</TargetFrameworks>
 
 		<Nullable>enable</Nullable>
 		<ImplicitUsings>enable</ImplicitUsings>
 		
 		<PackageId>TubeSharp</PackageId>
-		<Version>26.12.10.0-ea</Version>
+		<Version>26.12.11.0-ea</Version>
 		<Authors>Boba</Authors>
 		<Description>A lightweight, strongly typed YouTube metadata client powered by the Innertube API.</Description>
 		<PackageTags>youtube;innertube;metadata;search;nativeaot;dotnet</PackageTags>
